@@ -31,6 +31,7 @@ export const WORKSHOP_ENTRY_COL = 2; // змейка выползает в ма�
 export const DRAW_MS_START = 8000; // время на заказ на 1-м уровне
 export const DRAW_MS_PER_LEVEL = 500; // на столько меньше с каждым уровнем
 export const DRAW_MS_MIN = 4000;
+export const EXTRA_ORDER_TIME_MS = 2000; // прибавка к каждому заказу, если включена в настройках
 // Переход между этапами: змейка превращается в фигуру и опускается в стакан. Игра в это время ждёт
 export const MORPH_MS = 700;
 

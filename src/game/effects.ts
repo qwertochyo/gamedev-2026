@@ -6,6 +6,7 @@ import { fallMsForLevel, type Cell } from './logic';
 import { BLUEPRINT_Y, CELL, FIELD_H, FIELD_W, FIELD_X, FIELD_Y, GAME_WIDTH, drawCellsFlash } from './draw';
 import { ACCENT_COLOR, DEPTH, floatText, showBanner } from './ui';
 import { playGameOver, playLand, playLevelUp, playLines, playOrderDone } from './sound';
+import { isShakeEnabled } from './storage';
 
 const BIG_CLEAR_LINES = 3; // со стольких линий сразу трясём экран
 const VIBRATE_LINE_MS = 30;
@@ -40,7 +41,7 @@ export function celebrateLines(scene: Scene, rows: number[], points: number): vo
   flashRows(scene, rows);
   showLinePoints(scene, rows, points);
   const isBigClear = rows.length >= BIG_CLEAR_LINES;
-  if (isBigClear) scene.cameras.main.shake(250, 0.006);
+  if (isBigClear && isShakeEnabled()) scene.cameras.main.shake(250, 0.006);
   vibrate(isBigClear ? VIBRATE_BIG_MS : VIBRATE_LINE_MS);
 }
 
@@ -90,7 +91,7 @@ export function showPhaseBanner(scene: Scene, phase: number): void {
 /** Конец игры: экран трясётся, телефон вибрирует, звук идёт вниз. */
 export function gameOverFeedback(scene: Scene): void {
   playGameOver();
-  scene.cameras.main.shake(300, 0.008);
+  if (isShakeEnabled()) scene.cameras.main.shake(300, 0.008);
   vibrate(VIBRATE_GAME_OVER_MS);
 }
 

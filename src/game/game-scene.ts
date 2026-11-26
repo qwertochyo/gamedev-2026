@@ -5,7 +5,7 @@ import { celebrateLines, celebrateOrder, flashCells, gameOverFeedback, showLevel
 import { Hud } from './hud';
 import { IS_TOUCH, setupInput, type KeyIntent } from './input';
 import { Round, type GameOverReason, type RoundEvents } from './round';
-import { loadBestScore, saveBestScore } from './storage';
+import { hasExtraOrderTime, loadBestScore, saveBestScore } from './storage';
 import { TEXT_COLOR, createHint, floatText, showGameOverCard, showPauseScreen, showStartScreen } from './ui';
 import { toggleMuted, unlockSound } from './sound';
 
@@ -36,20 +36,20 @@ export class GameScene extends Phaser.Scene {
   private isPaused = false;
   private canRestart = false;
   private closeStartScreen: (() => void) | null = null;
-  private closePauseScreen: (() => void) | null = null;
+  private pauseScreen: ReturnType<typeof showPauseScreen> | null = null;
 
   constructor() {
     super('GameScene');
   }
 
   create(data: SceneData = {}): void {
-    this.round = new Round(this.roundEvents());
+    this.round = new Round(this.roundEvents(), hasExtraOrderTime());
     this.bestScore = loadBestScore();
     this.isStarted = false;
     this.isPaused = false;
     this.canRestart = false;
     this.closeStartScreen = null;
-    this.closePauseScreen = null;
+    this.pauseScreen = null;
 
     // Игра рисуется в координатах 540×960, камера растягивает её на увеличенный canvas
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
@@ -111,6 +111,7 @@ export class GameScene extends Phaser.Scene {
   /** M: звук вкл/выкл, с короткой надписью у верха стакана. */
   private toggleSound(): void {
     const muted = toggleMuted();
+    this.pauseScreen?.updateSoundLabel();
     floatText(this, GAME_WIDTH / 2, SOUND_TOAST_Y, muted ? 'Звук выключен' : 'Звук включён', 26, TEXT_COLOR);
   }
 
@@ -123,14 +124,14 @@ export class GameScene extends Phaser.Scene {
   private pause(): void {
     if (!this.isStarted || this.round.isOver || this.isPaused) return;
     this.isPaused = true;
-    this.closePauseScreen = showPauseScreen(this, IS_TOUCH, () => this.resume());
+    this.pauseScreen = showPauseScreen(this, IS_TOUCH, () => this.resume());
   }
 
   private resume(): void {
     if (!this.isPaused) return;
     this.isPaused = false;
-    this.closePauseScreen?.();
-    this.closePauseScreen = null;
+    this.pauseScreen?.close();
+    this.pauseScreen = null;
   }
 
   private gameOver(reason: GameOverReason): void {

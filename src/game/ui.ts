@@ -2,7 +2,9 @@
 
 import Phaser from 'phaser';
 import { FIELD_H, FIELD_W, FIELD_X, FIELD_Y, GAME_HEIGHT, GAME_WIDTH, PALETTE, RENDER_SCALE } from './draw';
+import { EXTRA_ORDER_TIME_MS } from './logic';
 import { isMuted, toggleMuted } from './sound';
+import { hasExtraOrderTime, isShakeEnabled, toggleExtraOrderTime, toggleShake } from './storage';
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 export const TEXT_COLOR = '#f8fafc';
@@ -30,6 +32,7 @@ const CENTER_X = GAME_WIDTH / 2;
 
 type Scene = Phaser.Scene;
 type Text = Phaser.GameObjects.Text;
+type Button = [shadow: Phaser.GameObjects.Rectangle, background: Phaser.GameObjects.Rectangle, label: Text];
 
 export function addText(scene: Scene, x: number, y: number, text: string, size: number, color = TEXT_COLOR, bold = false): Text {
   return scene.add.text(x, y, text, {
@@ -42,7 +45,7 @@ export function addText(scene: Scene, x: number, y: number, text: string, size: 
 }
 
 /** Кнопка: скруглённый прямоугольник с тенью. Нажатие срабатывает, когда палец отпущен над ней. */
-export function addButton(scene: Scene, x: number, y: number, label: string, onClick: () => void): Phaser.GameObjects.GameObject[] {
+export function addButton(scene: Scene, x: number, y: number, label: string, onClick: () => void): Button {
   const shadow = scene.add.rectangle(x, y + 6, BUTTON_W, BUTTON_H, BUTTON_SHADOW).setRounded(20);
   const bg = scene.add.rectangle(x, y, BUTTON_W, BUTTON_H, BUTTON_COLOR).setRounded(20);
   const text = addText(scene, x, y, label, 30, BUTTON_TEXT, true).setOrigin(0.5);
@@ -190,24 +193,43 @@ export function showStartScreen(scene: Scene, bestScore: number, isTouch: boolea
   };
 }
 
-/** Экран паузы. Возвращает функцию, которая его сразу убирает. */
-export function showPauseScreen(scene: Scene, isTouch: boolean, onResume: () => void): () => void {
+/** Экран паузы с настройками. Подпись звука можно обновить после нажатия M. */
+export function showPauseScreen(scene: Scene, isTouch: boolean, onResume: () => void) {
   const screen = scene.add.container(0, 0).setDepth(DEPTH.overlay).setAlpha(0);
   screen.add(addOverlay(scene, 0.7));
-  screen.add(addCard(scene, 500, 360, 380)); // карточка закрывает подсказку и змейку под ней
-  screen.add(addText(scene, CENTER_X, 380, 'Пауза', 56, TEXT_COLOR, true).setOrigin(0.5));
+  screen.add(addCard(scene, 480, 380, 620));
+  screen.add(addText(scene, CENTER_X, 238, 'Пауза', 56, TEXT_COLOR, true).setOrigin(0.5));
   const subtitle = isTouch ? 'Игровое время стоит' : 'Esc — продолжить · M — звук';
-  screen.add(addText(scene, CENTER_X, 432, subtitle, 20, MUTED_COLOR).setOrigin(0.5));
-  screen.add(addButton(scene, CENTER_X, 520, 'Продолжить', onResume));
-  // На телефоне нет клавиши M — звук выключается здесь
-  const soundButton = addButton(scene, CENTER_X, 612, soundLabel(), () => {
-    toggleMuted();
-    soundButton.find((part): part is Text => part instanceof Phaser.GameObjects.Text)?.setText(soundLabel());
+  screen.add(addText(scene, CENTER_X, 290, subtitle, 20, MUTED_COLOR).setOrigin(0.5));
+  screen.add(addButton(scene, CENTER_X, 368, 'Продолжить', onResume));
+
+  const addToggle = (y: number, label: () => string, toggle: () => void) => {
+    const button = addButton(scene, CENTER_X, y, label(), () => {
+      toggle();
+      updateLabel();
+    });
+    const [, , text] = button;
+    const updateLabel = (): void => {
+      text.setText(label());
+    };
+    screen.add(button);
+    return updateLabel;
+  };
+
+  const updateSoundLabel = addToggle(460, soundLabel, toggleMuted);
+  addToggle(552, () => (isShakeEnabled() ? 'Тряска: вкл' : 'Тряска: выкл'), () => {
+    toggleShake();
+    if (!isShakeEnabled()) scene.cameras.main.shakeEffect.reset();
   });
-  screen.add(soundButton);
+  addToggle(
+    644,
+    () => (hasExtraOrderTime() ? `Время: +${EXTRA_ORDER_TIME_MS / 1000} с` : 'Время: обычное'),
+    toggleExtraOrderTime,
+  );
+  screen.add(addText(scene, CENTER_X, 712, 'Время на заказ — с новой партии', 18, MUTED_COLOR).setOrigin(0.5));
   scene.tweens.add({ targets: screen, alpha: 1, duration: 150 });
 
-  return () => screen.destroy();
+  return { close: () => screen.destroy(), updateSoundLabel };
 }
 
 function soundLabel(): string {

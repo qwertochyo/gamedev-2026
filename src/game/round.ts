@@ -9,6 +9,7 @@
 
 import {
   DROP_STEP_MS,
+  EXTRA_ORDER_TIME_MS,
   MORPH_MS,
   ORDER_BONUS,
   ROTATE_KICKS,
@@ -91,9 +92,11 @@ export class Round {
   isOver = false;
 
   private readonly events: RoundEvents;
+  private readonly extraOrderTime: boolean;
 
-  constructor(events: RoundEvents) {
+  constructor(events: RoundEvents, extraOrderTime = false) {
     this.events = events;
+    this.extraOrderTime = extraOrderTime;
     this.fillOrders();
     this.startDrawing();
   }
@@ -180,7 +183,8 @@ export class Round {
     this.isResting = false;
     this.restMs = 0;
     this.isDropping = false;
-    this.drawMs = drawMsForLevel(this.level) * this.params().drawTimeFactor;
+    const baseDrawMs = drawMsForLevel(this.level) * this.params().drawTimeFactor;
+    this.drawMs = baseDrawMs + (this.extraOrderTime ? EXTRA_ORDER_TIME_MS : 0);
     this.drawMsLeft = this.drawMs;
     this.rocks = placeRocks(this.order(), this.params().workshopRocks); // на каждый заказ — новые места
     this.snake = startSnake();
