@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import type { Dir } from './logic';
 import { FIELD_Y, GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, drawBackground, drawRound } from './draw';
-import { celebrateLines, celebrateOrder, flashCells, gameOverFeedback, showLevelUpBanner, showPhaseBanner } from './effects';
+import { celebrateLines, celebrateOrder, flashCells, gameOverFeedback, showLevelUpBanner, showPhaseBanner, showSessionGoalBanner } from './effects';
 import { Hud } from './hud';
 import { IS_TOUCH, setupInput, type KeyIntent } from './input';
 import { Round, type GameOverReason, type RoundEvents } from './round';
 import { hasExtraOrderTime, loadBestScore, saveBestScore } from './storage';
-import { TEXT_COLOR, createHint, floatText, showGameOverCard, showPauseScreen, showStartScreen } from './ui';
+import { TEXT_COLOR, floatText, showGameOverCard, showPauseScreen, showStartScreen } from './ui';
 import { toggleMuted, unlockSound } from './sound';
 
 const MAX_FRAME_DELTA_MS = 100; // защита от рывка после переключения вкладки
@@ -27,7 +27,6 @@ export class GameScene extends Phaser.Scene {
   private round!: Round;
   private board!: Phaser.GameObjects.Graphics;
   private hud!: Hud;
-  private hint!: Phaser.GameObjects.Text;
 
   // Состояние сцены. Phaser не пересоздаёт сцену при restart(), поэтому оно сбрасывается в create(),
   // а партия просто создаётся заново — new Round().
@@ -57,7 +56,6 @@ export class GameScene extends Phaser.Scene {
     this.board = this.add.graphics();
     this.hud = new Hud(this, IS_TOUCH, () => this.pause());
     this.hud.update(this.round, this.bestScore);
-    this.hint = createHint(this, IS_TOUCH);
     setupInput(this, {
       onKey: (intent) => this.handleKey(intent),
       onSwipe: (dir) => this.handleDir(dir),
@@ -79,8 +77,7 @@ export class GameScene extends Phaser.Scene {
     }
     drawRound(this.board, this.round, this.time.now);
     this.hud.updateWorkshop(this.round);
-    // Подсказка про стакан — только пока ставят самую первую фигуру
-    this.hint.setVisible(this.round.stage === 'place' && this.round.pieceCount === 0 && !this.round.isOver);
+    this.hud.updatePlayHints(this.round);
   }
 
   /** Как сцена откликается на события партии. */
@@ -94,6 +91,7 @@ export class GameScene extends Phaser.Scene {
         this.hud.bumpLevel();
       },
       onPhaseChange: (phase) => showPhaseBanner(this, phase),
+      onSessionGoal: () => showSessionGoalBanner(this),
       onScoreChange: () => this.hud.update(this.round, this.bestScore),
       onGameOver: (reason) => this.gameOver(reason),
     };

@@ -1,7 +1,7 @@
 // Тексты, кнопки и экраны поверх игры: старт, пауза, конец, подсказка, всплывающие надписи.
 
 import Phaser from 'phaser';
-import { FIELD_H, FIELD_W, FIELD_X, FIELD_Y, GAME_HEIGHT, GAME_WIDTH, PALETTE, RENDER_SCALE } from './draw';
+import { FIELD_H, FIELD_Y, GAME_HEIGHT, GAME_WIDTH, PALETTE, RENDER_SCALE } from './draw';
 import { EXTRA_ORDER_TIME_MS } from './logic';
 import { isMuted, toggleMuted } from './sound';
 import { hasExtraOrderTime, isShakeEnabled, toggleExtraOrderTime, toggleShake } from './storage';
@@ -12,7 +12,7 @@ export const MUTED_COLOR = '#94a3b8';
 export const ACCENT_COLOR = '#fde047';
 const SNAKE_TEXT_COLOR = '#4ade80';
 const TETRIS_TEXT_COLOR = '#fb923c';
-const DANGER_TEXT_COLOR = '#fca5a5';
+export const DANGER_TEXT_COLOR = '#fca5a5';
 const TEXT_STROKE = '#020617';
 
 // слои: что рисуется поверх чего
@@ -109,22 +109,6 @@ export function showBanner(scene: Scene, title: string, subtitle: string, y = FI
     yoyo: true,
     onComplete: () => parts.forEach((part) => part.destroy()),
   });
-}
-
-const HINT_ALPHA = 0.55;
-
-/** Подсказка про стакан в его середине. Сцена показывает её, пока ставят первую фигуру. */
-export function createHint(scene: Scene, isTouch: boolean): Text {
-  const text = isTouch
-    ? 'Свайпы ← → ↓ — двигать\nСвайп ↑ — повернуть\nТап — уронить'
-    : '← → ↓ — двигать\n↑ — повернуть\nПробел — уронить';
-  return addText(scene, FIELD_X + FIELD_W / 2, FIELD_Y + FIELD_H / 2, text, 24)
-    .setAlign('center')
-    .setLineSpacing(6)
-    .setOrigin(0.5)
-    .setAlpha(HINT_ALPHA)
-    .setDepth(DEPTH.hint)
-    .setVisible(false);
 }
 
 function addOverlay(scene: Scene, alpha: number): Phaser.GameObjects.Rectangle {

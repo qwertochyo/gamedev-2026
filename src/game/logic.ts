@@ -42,6 +42,9 @@ export const MORPH_MS = 700;
 export const PHASE_2_AT_SCORE = 250; // фаза 2 — примерно через 1–1,5 минуты
 export const PHASE_3_AT_SCORE = 450; // фаза 3 — примерно через 2–3 минуты
 export const MAX_BUILD_STEPS = 10; // камни ставятся только так, чтобы заказ собирался не больше чем за 10 шагов
+export const LATE_WORKSHOP_AT_MS = 8 * 60_000;
+export const LATE_WORKSHOP_ROCKS = 4;
+export const SESSION_GOAL_MS = 10 * 60_000;
 
 export interface PhaseParams {
   lockDelayMs: number; // сколько фигура стоит на опоре, прежде чем застыть
@@ -95,6 +98,15 @@ export function findFullRows(grid: Grid): number[] {
 export function columnTop(grid: Grid, col: number): number {
   const row = grid.findIndex((cells) => cells[col] !== EMPTY);
   return row === -1 ? ROWS : row;
+}
+
+/** Меньше четырёх свободных строк в одном из центральных столбцов появления фигур. */
+export function isSpawnAreaCrowded(grid: Grid): boolean {
+  const left = spawnLeft(SNAKE_LENGTH);
+  for (let col = left; col < left + SNAKE_LENGTH; col++) {
+    if (columnTop(grid, col) < SNAKE_LENGTH) return true;
+  }
+  return false;
 }
 
 /** Удаляет заполненные строки, сдвигает верхние вниз и возвращает число удалённых. */

@@ -12,12 +12,10 @@ import {
   MORPH_MS,
   ROWS,
   SHAPES,
-  SNAKE_LENGTH,
   WORKSHOP_ENTRY_COL,
   WORKSHOP_SIZE,
-  columnTop,
+  isSpawnAreaCrowded,
   move,
-  spawnLeft,
   type Cell,
   type Dir,
   type Grid,
@@ -50,7 +48,13 @@ const CARD_PADDING = 24;
 export const CARD_LEFT = CARD_X + CARD_PADDING; // левый край надписей в карточке
 export const CARD_RIGHT = CARD_X + CARD_W - CARD_PADDING;
 export const CARD_TITLE_Y = CARD_Y + 22; // строка «СОБЕРИ ЗАКАЗ · 8 с»
-export const BLUEPRINT_Y = CARD_Y + 86; // центр чертежа заказа
+const BLUEPRINT_W = 154;
+const BLUEPRINT_H = 86;
+export const BLUEPRINT_X = CARD_LEFT + BLUEPRINT_W / 2;
+export const BLUEPRINT_Y = CARD_Y + 88;
+export const CARD_RULE_X = CARD_LEFT + BLUEPRINT_W + 23;
+export const CARD_RULE_Y = BLUEPRINT_Y - 17;
+export const CARD_RULE_GAP = 34;
 const BLUEPRINT_CELL = 34;
 const TIMER_Y = CARD_Y + 140;
 const TIMER_H = 10;
@@ -62,6 +66,8 @@ export const CARD_HINT_Y = WS_Y + WS_PX + 30; // подсказка под по�
 const CARD_H = CARD_HINT_Y + 28 - CARD_Y;
 const CARD_FADE_MS = 200; // карточка мастерской появляется плавно
 const ENTRY_SHOW_FROM = -0.35; // хвост, выползающий из норы, виден, когда вылез на две трети клетки
+const WALL_FLASH_MS = 240;
+const WALL_FLASH_WIDTH = 4;
 
 // превращение (этап 'morph'): сначала змейка меняется на месте, потом летит в стакан
 const MORPH_CHANGE_PART = 0.4; // первые 40% перехода — превращение на месте
@@ -355,7 +361,7 @@ function drawWorkshop(g: Graphics, round: Round, alpha: number): void {
   g.lineStyle(2, FRAME_COLOR, alpha);
   g.strokeRoundedRect(CARD_X, CARD_Y, CARD_W, CARD_H, 16);
 
-  drawShape(g, SHAPES[round.order()], CENTER_X, BLUEPRINT_Y, BLUEPRINT_CELL, ORDER_COLOR, 'blueprint', alpha);
+  drawBlueprintCard(g, round, alpha);
   drawTimer(g, round.drawMs > 0 ? round.drawMsLeft / round.drawMs : 0, alpha);
 
   g.fillStyle(FIELD_COLOR, alpha);
@@ -374,6 +380,51 @@ function drawWorkshop(g: Graphics, round: Round, alpha: number): void {
   if (round.stage !== 'draw') return; // во время превращения змейку рисует drawMorph
   const cells = snakeVisualCells(round);
   drawSnake(g, cells.map(workshopCenter), WS_CELL, workshopLook(round), (i) => cells[i].row > ENTRY_SHOW_FROM);
+
+  const hit = round.workshopWallHit;
+  if (hit && !round.isOver) {
+    const fade = 1 - (round.elapsedMs - hit.atMs) / WALL_FLASH_MS;
+    if (fade > 0) drawWorkshopWallFlash(g, hit.from, hit.to, alpha * fade);
+  }
+}
+
+/** Подсвечивает сторону клетки, через которую игрок пытался выйти. */
+function drawWorkshopWallFlash(g: Graphics, from: Cell, to: Cell, alpha: number): void {
+  const head = workshopCenter(from);
+  const outside = workshopCenter(to);
+  const x = (head.x + outside.x) / 2;
+  const y = (head.y + outside.y) / 2;
+  const halfWidth = from.col === to.col ? WS_CELL / 3 : 0;
+  const halfHeight = from.row === to.row ? WS_CELL / 3 : 0;
+  g.lineStyle(WALL_FLASH_WIDTH, DANGER_COLOR, alpha);
+  g.lineBetween(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight);
+}
+
+/** Чертёж на сетке и два значка рядом с правилами заказа. */
+function drawBlueprintCard(g: Graphics, round: Round, alpha: number): void {
+  const top = BLUEPRINT_Y - BLUEPRINT_H / 2;
+  g.fillStyle(FIELD_COLOR, alpha);
+  g.fillRoundedRect(CARD_LEFT, top, CARD_RIGHT - CARD_LEFT, BLUEPRINT_H, 10);
+  g.lineStyle(1, FRAME_COLOR, alpha);
+  g.strokeRoundedRect(CARD_LEFT, top, CARD_RIGHT - CARD_LEFT, BLUEPRINT_H, 10);
+
+  g.fillStyle(ORDER_COLOR, 0.06 * alpha);
+  g.fillRoundedRect(CARD_LEFT, top, BLUEPRINT_W, BLUEPRINT_H, 10);
+  g.lineStyle(1, ORDER_COLOR, 0.38 * alpha);
+  g.strokeRoundedRect(CARD_LEFT, top, BLUEPRINT_W, BLUEPRINT_H, 10);
+  g.fillStyle(ORDER_COLOR, 0.25 * alpha);
+  const gridStep = BLUEPRINT_CELL / 2;
+  for (let col = -4; col <= 4; col++) {
+    for (let row = -2; row <= 2; row++) {
+      g.fillRect(BLUEPRINT_X + col * gridStep - 1, BLUEPRINT_Y + row * gridStep - 1, 2, 2);
+    }
+  }
+  drawShape(g, SHAPES[round.order()], BLUEPRINT_X, BLUEPRINT_Y, BLUEPRINT_CELL, ORDER_COLOR, 'blueprint', alpha);
+
+  g.fillStyle(SNAKE_COLOR, 0.18 * alpha);
+  g.fillCircle(CARD_RULE_X, CARD_RULE_Y, 12);
+  g.fillStyle(DANGER_COLOR, 0.18 * alpha);
+  g.fillCircle(CARD_RULE_X, CARD_RULE_Y + CARD_RULE_GAP, 12);
 }
 
 /** Камень: серый, с бликом сверху и тенью снизу — сразу видно, что через него не проползти. */
@@ -454,10 +505,7 @@ function drawDanger(g: Graphics, danger: number): void {
 
 /** 0…1 — насколько сильно краснеть. Опасно, если над столбцами появления фигур меньше 4 свободных строк. */
 function dangerLevel(round: Round, timeMs: number): number {
-  const left = spawnLeft(SNAKE_LENGTH);
-  let top = ROWS;
-  for (let col = left; col < left + SNAKE_LENGTH; col++) top = Math.min(top, columnTop(round.grid, col));
-  if (top >= SNAKE_LENGTH) return 0;
+  if (!isSpawnAreaCrowded(round.grid)) return 0;
   return 0.5 + 0.5 * Math.sin(timeMs / DANGER_PULSE_MS);
 }
 

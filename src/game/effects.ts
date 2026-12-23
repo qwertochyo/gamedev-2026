@@ -2,9 +2,9 @@
 // Только показывает — правила игры отсюда не меняются.
 
 import Phaser from 'phaser';
-import { fallMsForLevel, type Cell } from './logic';
-import { BLUEPRINT_Y, CELL, FIELD_H, FIELD_W, FIELD_X, FIELD_Y, GAME_WIDTH, drawCellsFlash } from './draw';
-import { ACCENT_COLOR, DEPTH, floatText, showBanner } from './ui';
+import { SESSION_GOAL_MS, fallMsForLevel, type Cell } from './logic';
+import { BLUEPRINT_X, BLUEPRINT_Y, CELL, FIELD_H, FIELD_W, FIELD_X, FIELD_Y, GAME_WIDTH, drawCellsFlash } from './draw';
+import { ACCENT_COLOR, DEPTH, TEXT_COLOR, addText, floatText, showBanner } from './ui';
 import { playGameOver, playLand, playLevelUp, playLines, playOrderDone } from './sound';
 import { isShakeEnabled } from './storage';
 
@@ -17,13 +17,14 @@ const ORDER_DONE_COLOR = '#4ade80';
 // Баннеры — в нижней части стакана, где их не закрывает карточка мастерской, и не друг на друге
 const LEVEL_BANNER_Y = FIELD_Y + FIELD_H * 0.8;
 const PHASE_BANNER_Y = FIELD_Y + FIELD_H * 0.6;
+const SESSION_GOAL_BANNER_Y = FIELD_Y + FIELD_H * 0.91; // ниже карточки мастерской
 
 type Scene = Phaser.Scene;
 
 /** Заказ собран — ключевое действие игры: «+20» от чертежа, три ноты, вибрация (превращение рисует draw.ts). */
 export function celebrateOrder(scene: Scene, points: number): void {
   playOrderDone();
-  floatText(scene, GAME_WIDTH / 2, BLUEPRINT_Y, `+${points}`, 44, ORDER_DONE_COLOR);
+  floatText(scene, BLUEPRINT_X, BLUEPRINT_Y, `+${points}`, 44, ORDER_DONE_COLOR);
   vibrate(VIBRATE_LINE_MS);
 }
 
@@ -86,6 +87,31 @@ const PHASE_NEWS: Record<number, string> = {
 /** Баннер «Фаза 2», «Фаза 3» — выше баннера уровня, чтобы они не наложились. */
 export function showPhaseBanner(scene: Scene, phase: number): void {
   showBanner(scene, `Фаза ${phase}`, PHASE_NEWS[phase] ?? '', PHASE_BANNER_Y);
+}
+
+/** Карточка цели внизу стакана: показывает результат, не закрывая мастерскую. */
+export function showSessionGoalBanner(scene: Scene): void {
+  const width = FIELD_W - 24;
+  const left = -width / 2;
+  const plate = scene.add.rectangle(0, 0, width, 74, 0x0b1c20)
+    .setRounded(14).setStrokeStyle(2, 0x296448);
+  const timeBadge = scene.add.rectangle(left + 66, 0, 110, 52, 0x153b30).setRounded(10);
+  const time = addText(scene, timeBadge.x, 0, `${SESSION_GOAL_MS / 60_000}:00`, 27, ORDER_DONE_COLOR, true).setOrigin(0.5);
+  const title = addText(scene, left + 140, -13, 'ИСПЫТАНИЕ ПРОЙДЕНО', 14, ORDER_DONE_COLOR, true).setOrigin(0, 0.5).setLetterSpacing(1);
+  const subtitle = addText(scene, left + 140, 11, 'Дальше — на рекорд', 22, TEXT_COLOR, true).setOrigin(0, 0.5);
+  const toast = scene.add.container(GAME_WIDTH / 2, SESSION_GOAL_BANNER_Y, [plate, timeBadge, time, title, subtitle])
+    .setDepth(DEPTH.banner).setAlpha(0).setScale(0.96);
+
+  scene.tweens.add({
+    targets: toast,
+    alpha: 1,
+    scale: 1,
+    duration: 200,
+    ease: 'Quad.easeOut',
+    hold: 1500,
+    yoyo: true,
+    onComplete: () => toast.destroy(),
+  });
 }
 
 /** Конец игры: экран трясётся, телефон вибрирует, звук идёт вниз. */

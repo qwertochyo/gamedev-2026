@@ -10,10 +10,13 @@
 import {
   DROP_STEP_MS,
   EXTRA_ORDER_TIME_MS,
+  LATE_WORKSHOP_AT_MS,
+  LATE_WORKSHOP_ROCKS,
   MORPH_MS,
   ORDER_BONUS,
   ROTATE_KICKS,
   ROTATE_PIVOT_INDEX,
+  SESSION_GOAL_MS,
   canStep,
   clearFullRows,
   createGrid,
@@ -21,6 +24,7 @@ import {
   fallMsForLevel,
   findFullRows,
   isFree,
+  isInWorkshop,
   isOrderBuilt,
   levelForLines,
   move,
@@ -57,6 +61,7 @@ export interface RoundEvents {
   onLinesCleared(rows: number[], points: number): void;
   onLevelUp(oldLevel: number, newLevel: number): void;
   onPhaseChange(phase: number): void;
+  onSessionGoal(): void;
   onScoreChange(): void; // выросли очки или сменился заказ
   onGameOver(reason: GameOverReason): void;
 }
@@ -72,6 +77,7 @@ export class Round {
   snake: Cell[] = [];
   prevSnake: Cell[] = []; // где змейка была до последнего движения — для плавной отрисовки
   moveAge = 0; // сколько мс прошло с последнего движения змейки
+  workshopWallHit: { from: Cell; to: Cell; atMs: number } | null = null; // последняя попытка выйти за край
   dir: Dir = 'down'; // куда последний раз шагнула голова
   orders: ShapeId[] = []; // очередь заказов: [0] — текущий, [1] — следующий
   pieceCount = 0; // сколько фигур застыло; это же номер (и цвет) следующей
@@ -79,6 +85,8 @@ export class Round {
   lines = 0;
   level = 1;
   phase = 1;
+  elapsedMs = 0; // активное время партии; сцена не вызывает tick на паузе
+  lateWorkshop = false;
   drawMs = 0; // сколько всего времени на текущий заказ
   drawMsLeft = 0; // сколько из него осталось
   morphMs = 0; // сколько мс идёт превращение
@@ -113,6 +121,11 @@ export class Round {
 
   /** Игровое время: сцена зовёт каждый кадр, пока идёт игра. На паузе не зовёт — и всё стоит. */
   tick(dt: number): void {
+    if (this.isOver) return;
+    const previousElapsedMs = this.elapsedMs;
+    this.elapsedMs += dt;
+    if (previousElapsedMs < SESSION_GOAL_MS && this.elapsedMs >= SESSION_GOAL_MS) this.events.onSessionGoal();
+
     this.moveAge += dt;
     // пока собирают заказ и пока змейка превращается, стакан стоит
     if (this.stage === 'draw') return this.tickDrawing(dt);
@@ -180,13 +193,19 @@ export class Round {
   private startDrawing(): void {
     this.stage = 'draw';
     this.dir = 'down';
+    this.workshopWallHit = null;
     this.isResting = false;
     this.restMs = 0;
     this.isDropping = false;
-    const baseDrawMs = drawMsForLevel(this.level) * this.params().drawTimeFactor;
+    const { drawTimeFactor, workshopRocks } = this.params();
+    const baseDrawMs = drawMsForLevel(this.level) * drawTimeFactor;
     this.drawMs = baseDrawMs + (this.extraOrderTime ? EXTRA_ORDER_TIME_MS : 0);
     this.drawMsLeft = this.drawMs;
-    this.rocks = placeRocks(this.order(), this.params().workshopRocks); // на каждый заказ — новые места
+    this.lateWorkshop = this.phase === 3 && this.elapsedMs >= LATE_WORKSHOP_AT_MS;
+    this.rocks = placeRocks(this.order(), this.lateWorkshop ? LATE_WORKSHOP_ROCKS : workshopRocks);
+    if (this.lateWorkshop && this.rocks.length === 0) {
+      this.rocks = placeRocks(this.order(), workshopRocks); // если четыре камня не подошли, пробуем три
+    }
     this.snake = startSnake();
     this.prevSnake = this.snake.map((cell) => ({ ...cell }));
     this.moveAge = 0;
@@ -199,7 +218,12 @@ export class Round {
 
   /** Голова шагает в сторону dir, тело тянется следом. Собрала заказ — фигура уходит в стакан. */
   private moveHead(dir: Dir): void {
-    if (!canStep(this.snake, dir, this.dir, this.rocks)) return; // в шею, за край, в камень или в себя нельзя
+    if (!canStep(this.snake, dir, this.dir, this.rocks)) {
+      const from = this.snake[0];
+      const to = move(from, dir);
+      if (!isInWorkshop(to)) this.workshopWallHit = { from, to, atMs: this.elapsedMs };
+      return;
+    }
     this.remember();
     this.snake = stepSnake(this.snake, dir);
     this.dir = dir;
