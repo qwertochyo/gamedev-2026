@@ -206,6 +206,7 @@
 
 .game-controls div > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -261,6 +262,7 @@
   .game-summary { grid-area: summary; justify-self: end; }
   .game-guide {
     grid-area: guide;
+    grid-template-columns: minmax(0, 1fr);
     min-height: min(390px, calc(100dvh - 40px));
     align-content: start;
   }
