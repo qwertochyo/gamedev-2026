@@ -1,24 +1,23 @@
 import Phaser from 'phaser';
-import type { Dir } from './logic';
-import { FIELD_Y, GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, drawBackground, drawRound } from './draw';
-import { celebrateLines, celebrateOrder, flashCells, gameOverFeedback, showLevelUpBanner, showPhaseBanner, showSessionGoalBanner } from './effects';
+import { fallMsForLevel, type Dir } from './logic';
+import { GAME_HEIGHT, GAME_WIDTH, RENDER_SCALE, drawBackground, drawRound } from './draw';
+import { celebrateLines, celebrateOrder, flashCells, gameOverFeedback, levelUpFeedback } from './effects';
 import { Hud } from './hud';
 import { IS_TOUCH, setupInput, type KeyIntent } from './input';
 import { Round, type GameOverReason, type RoundEvents } from './round';
 import { hasExtraOrderTime, loadBestScore, saveBestScore } from './storage';
-import { TEXT_COLOR, floatText, showGameOverCard, showPauseScreen, showStartScreen } from './ui';
+import { showGameOverCard, showPauseScreen } from './ui';
 import { toggleMuted, unlockSound } from './sound';
 
 const MAX_FRAME_DELTA_MS = 100; // защита от рывка после переключения вкладки
 const GAME_OVER_DELAY_MS = 800; // пауза перед карточкой конца: видно, что произошло
-const SOUND_TOAST_Y = FIELD_Y + 40; // «Звук выключен» — у верха стакана
-
-interface SceneData {
-  skipIntro?: boolean; // при «Ещё раз» стартовый экран не показываем
-}
+const PHASE_NEWS: Record<number, string> = {
+  2: 'Меньше времени на заказ',
+  3: 'Обходи камни в мастерской',
+};
 
 /**
- * Змейтрис. Сцена связывает части игры и ведёт её поток: старт → игра ⇄ пауза → конец → «Ещё раз».
+ * Змейтрис. Сцена связывает части игры: партия ⇄ пауза → конец → «Ещё раз».
  *
  * Партия и правила — round.ts (+ формулы и настройки в logic.ts), ввод — input.ts,
  * панель — hud.ts, эффекты — effects.ts, рисование — draw.ts, экраны — ui.ts, рекорд — storage.ts.
@@ -31,30 +30,26 @@ export class GameScene extends Phaser.Scene {
   // Состояние сцены. Phaser не пересоздаёт сцену при restart(), поэтому оно сбрасывается в create(),
   // а партия просто создаётся заново — new Round().
   private bestScore = 0;
-  private isStarted = false;
   private isPaused = false;
   private canRestart = false;
-  private closeStartScreen: (() => void) | null = null;
   private pauseScreen: ReturnType<typeof showPauseScreen> | null = null;
 
   constructor() {
     super('GameScene');
   }
 
-  create(data: SceneData = {}): void {
+  create(): void {
     this.round = new Round(this.roundEvents(), hasExtraOrderTime());
     this.bestScore = loadBestScore();
-    this.isStarted = false;
     this.isPaused = false;
     this.canRestart = false;
-    this.closeStartScreen = null;
     this.pauseScreen = null;
 
-    // Игра рисуется в координатах 540×960, камера растягивает её на увеличенный canvas
+    // Камера растягивает игровое поле на увеличенный холст.
     this.cameras.main.setZoom(RENDER_SCALE).centerOn(GAME_WIDTH / 2, GAME_HEIGHT / 2);
     drawBackground(this.add.graphics());
     this.board = this.add.graphics();
-    this.hud = new Hud(this, IS_TOUCH, () => this.pause());
+    this.hud = new Hud(this, () => this.pause(), () => this.toggleSound());
     this.hud.update(this.round, this.bestScore);
     setupInput(this, {
       onKey: (intent) => this.handleKey(intent),
@@ -62,22 +57,15 @@ export class GameScene extends Phaser.Scene {
       onTap: () => this.handleTap(),
       onHidden: () => this.pause(), // свернули вкладку — игра ждёт на паузе
     });
-
-    if (data.skipIntro) {
-      this.isStarted = true;
-    } else {
-      this.closeStartScreen = showStartScreen(this, this.bestScore, IS_TOUCH, () => this.startGame());
-    }
   }
 
   update(_time: number, delta: number): void {
     // На паузе правила стоят: змейка, фигура и таймеры не двигаются
-    if (this.isStarted && !this.isPaused && !this.round.isOver) {
+    if (!this.isPaused && !this.round.isOver) {
       this.round.tick(Math.min(delta, MAX_FRAME_DELTA_MS));
     }
     drawRound(this.board, this.round, this.time.now);
-    this.hud.updateWorkshop(this.round);
-    this.hud.updatePlayHints(this.round);
+    this.hud.updateFrame(this.round);
   }
 
   /** Как сцена откликается на события партии. */
@@ -87,11 +75,12 @@ export class GameScene extends Phaser.Scene {
       onFreeze: (cells) => flashCells(this, cells),
       onLinesCleared: (rows, points) => celebrateLines(this, rows, points),
       onLevelUp: (oldLevel, newLevel) => {
-        showLevelUpBanner(this, oldLevel, newLevel);
+        levelUpFeedback();
         this.hud.bumpLevel();
+        this.hud.announce(fallMsForLevel(newLevel) < fallMsForLevel(oldLevel) ? 'Фигуры падают быстрее' : 'Новый уровень');
       },
-      onPhaseChange: (phase) => showPhaseBanner(this, phase),
-      onSessionGoal: () => showSessionGoalBanner(this),
+      onPhaseChange: (phase) => this.hud.announce(PHASE_NEWS[phase] ?? ''),
+      onSessionGoal: () => this.hud.announce('10:00 · Испытание пройдено'),
       onScoreChange: () => this.hud.update(this.round, this.bestScore),
       onGameOver: (reason) => this.gameOver(reason),
     };
@@ -99,35 +88,30 @@ export class GameScene extends Phaser.Scene {
 
   // ---------- поток игры ----------
 
-  private startGame(): void {
-    if (this.isStarted) return;
-    this.isStarted = true;
-    this.closeStartScreen?.();
-    this.closeStartScreen = null;
-  }
-
-  /** M: звук вкл/выкл, с короткой надписью у верха стакана. */
+  /** Переключение звука из панели, паузы или с клавиатуры. */
   private toggleSound(): void {
-    const muted = toggleMuted();
-    this.pauseScreen?.updateSoundLabel();
-    floatText(this, GAME_WIDTH / 2, SOUND_TOAST_Y, muted ? 'Звук выключен' : 'Звук включён', 26, TEXT_COLOR);
+    toggleMuted();
+    this.hud.updateSound();
+    this.pauseScreen?.updateSound();
   }
 
-  /** Esc: поставить на паузу или продолжить. На стартовом экране и после конца игры не действует. */
+  /** Esc: поставить на паузу или продолжить. После конца игры не действует. */
   private togglePause(): void {
     if (this.isPaused) this.resume();
     else this.pause();
   }
 
   private pause(): void {
-    if (!this.isStarted || this.round.isOver || this.isPaused) return;
+    if (this.round.isOver || this.isPaused) return;
     this.isPaused = true;
-    this.pauseScreen = showPauseScreen(this, IS_TOUCH, () => this.resume());
+    this.hud.setPaused(true);
+    this.pauseScreen = showPauseScreen(this, () => this.resume(), () => this.toggleSound());
   }
 
   private resume(): void {
     if (!this.isPaused) return;
     this.isPaused = false;
+    this.hud.setPaused(false);
     this.pauseScreen?.close();
     this.pauseScreen = null;
   }
@@ -153,12 +137,12 @@ export class GameScene extends Phaser.Scene {
   private restart(): void {
     if (!this.canRestart) return;
     this.canRestart = false;
-    this.scene.restart({ skipIntro: true });
+    this.scene.restart();
   }
 
   // ---------- ввод ----------
 
-  /** Клавиша: Esc — пауза, M — звук; на стартовом экране — любая клавиша; в игре стрелки рисуют и двигают, пробел роняет; после конца — R, Enter, пробел. */
+  /** Esc — пауза, M — звук; стрелки рисуют и двигают, пробел роняет; после конца — R, Enter, пробел. */
   private handleKey(intent: KeyIntent): void {
     unlockSound(); // браузер включает звук только после действия игрока
     if (intent.type === 'pause') {
@@ -169,10 +153,6 @@ export class GameScene extends Phaser.Scene {
       this.toggleSound();
       return;
     }
-    if (!this.isStarted) {
-      this.startGame();
-      return;
-    }
     if (this.round.isOver) {
       if (intent.type === 'restart' || intent.type === 'drop') this.restart();
       return;
@@ -181,22 +161,21 @@ export class GameScene extends Phaser.Scene {
     if (intent.type === 'drop') this.handleDrop();
   }
 
-  /** Касание без свайпа: на стартовом экране — начать игру, в игре — уронить фигуру. */
+  /** Касание без свайпа: уронить фигуру. */
   private handleTap(): void {
     unlockSound();
-    if (!this.isStarted) this.startGame();
-    else this.handleDrop();
+    this.handleDrop();
   }
 
   /** Стрелка или свайп: в мастерской шагает голова змейки, в стакане двигается или крутится фигура. Во время превращения — ничего. */
   private handleDir(dir: Dir): void {
-    if (!this.isStarted || this.isPaused) return;
+    if (this.isPaused) return;
     this.round.steer(dir);
   }
 
   /** Пробел или тап: уронить фигуру в стакане. */
   private handleDrop(): void {
-    if (!this.isStarted || this.isPaused) return;
+    if (this.isPaused) return;
     this.round.drop();
   }
 }

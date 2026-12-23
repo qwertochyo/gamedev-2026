@@ -8,7 +8,177 @@
   </head>
   <body>
     <main id="app">
-      <div id="game"></div>
+      <section id="main-menu" class="main-menu" aria-labelledby="menu-title">
+        <div class="menu-layout">
+          <header class="menu-brand">
+            <h1 id="menu-title"><span>Змей</span><span>трис</span></h1>
+            <p>Собирай фигуры. Заполняй линии</p>
+          </header>
+
+          <div id="menu-art" class="menu-art" aria-hidden="true"></div>
+
+          <div class="menu-actions">
+            <button id="menu-play" class="menu-button menu-play" type="button">
+              <span>Играть</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 12h15m-6-6 6 6-6 6" />
+              </svg>
+            </button>
+            <button id="menu-help" class="menu-button menu-secondary" type="button" aria-haspopup="dialog" aria-controls="menu-rules">Как играть</button>
+            <p class="menu-record">Личный рекорд <strong id="menu-best">0</strong></p>
+          </div>
+        </div>
+
+        <button id="menu-sound" class="menu-sound" type="button" aria-label="Звук" aria-pressed="true" aria-keyshortcuts="M">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path class="menu-sound-waves" d="M15.5 9a4 4 0 0 1 0 6m2.8-8.8a8 8 0 0 1 0 11.6" />
+            <path class="menu-sound-off" d="m16 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+
+        <dialog id="menu-rules" class="menu-rules" aria-labelledby="rules-title">
+          <div class="rules-content">
+            <h2 id="rules-title">Как играть</h2>
+            <section>
+              <h3>1. Собери заказ</h3>
+              <p>Сверни змейку по чертежу в любом повороте. Не успеешь до конца таймера — партия закончится.</p>
+              <p class="rules-keyboard rules-controls"><kbd>←</kbd> <kbd>↑</kbd> <kbd>→</kbd> <kbd>↓</kbd> — рисуй змейкой</p>
+              <p class="rules-touch rules-controls">Свайпай, чтобы двигать змейку</p>
+            </section>
+            <section>
+              <h3>2. Поставь фигуру</h3>
+              <p>Жёлтый контур показывает, куда упадёт фигура. Заполни ряд целиком — он исчезнет.</p>
+              <p class="rules-keyboard rules-controls"><kbd>←</kbd> <kbd>→</kbd> <kbd>↓</kbd> — сдвиг · <kbd>↑</kbd> — поворот<br><kbd>Пробел</kbd> — бросок · <kbd>Esc</kbd> — пауза</p>
+              <p class="rules-touch rules-controls">Свайпы ← → ↓ — сдвиг<br>Свайп ↑ — поворот · тап — бросок<br>Кнопка справа вверху — пауза</p>
+            </section>
+            <form method="dialog">
+              <button class="menu-button menu-secondary" type="submit" autofocus>Назад</button>
+            </form>
+          </div>
+        </dialog>
+      </section>
+      <section id="game" class="game-layout" aria-label="Змейтрис — партия" hidden>
+        <aside class="game-summary" aria-label="Результат и прогресс">
+          <dl class="game-stats">
+            <div class="game-score"><dt>Очки</dt><dd id="game-score">0</dd></div>
+            <div class="game-best"><dt>Рекорд</dt><dd id="game-best">0</dd></div>
+            <div><dt>Линии</dt><dd id="game-lines">0</dd></div>
+            <div><dt>Уровень</dt><dd id="game-level">1</dd></div>
+          </dl>
+          <div class="game-phase">
+            <div class="game-phase-copy">
+              <strong id="game-phase-title">Фаза 1</strong>
+              <span id="game-phase-detail"></span>
+            </div>
+            <progress id="game-phase-progress" aria-label="Прогресс фазы" max="1" value="0"></progress>
+          </div>
+        </aside>
+
+        <div id="playfield" role="group" aria-label="Игровое поле"></div>
+
+        <aside class="game-guide" aria-label="Подсказки и управление">
+          <div class="game-toolbar">
+            <button id="game-pause" type="button" aria-label="Пауза" title="Пауза" aria-keyshortcuts="Escape">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M9 5v14m6-14v14" />
+              </svg>
+            </button>
+            <button id="game-sound" type="button" aria-label="Звук" aria-pressed="true" aria-keyshortcuts="M">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 9h4l5-4v14l-5-4H3z" />
+                <path class="game-sound-waves" d="M15.5 9a4 4 0 0 1 0 6m2.8-8.8a8 8 0 0 1 0 11.6" />
+                <path class="game-sound-off" d="m16 10 5 5m0-5-5 5" />
+              </svg>
+            </button>
+          </div>
+          <div class="game-orders">
+            <div class="game-rule-examples" role="group" aria-label="Как совпадает заказ">
+              <div class="game-rule">
+                <svg id="game-rule-rotation" viewBox="0 0 94 28" role="img"></svg>
+                <span>Поворот</span>
+              </div>
+              <div class="game-rule">
+                <svg id="game-rule-mirror" viewBox="0 0 94 28" role="img"></svg>
+                <span>Отражение</span>
+              </div>
+            </div>
+            <div class="game-order-next">
+              <span>Далее</span>
+              <svg id="game-next" viewBox="0 0 108 56" role="img"></svg>
+            </div>
+          </div>
+          <div class="game-controls">
+            <div class="game-draw-keys">
+              <div><span class="game-keys"><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></span><span class="game-gesture">Свайп</span><span>Движение</span></div>
+            </div>
+            <div class="game-place-keys">
+              <div><span class="game-keys"><kbd>←</kbd><kbd>→</kbd><kbd>↓</kbd></span><span class="game-gesture">← → ↓</span><span>Сдвиг</span></div>
+              <div><span class="game-keys"><kbd>↑</kbd></span><span class="game-gesture">Свайп ↑</span><span>Поворот</span></div>
+              <div><span class="game-keys"><kbd>Пробел</kbd></span><span class="game-gesture">Тап</span><span>Бросок</span></div>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <dialog id="pause-dialog" class="pause-dialog" aria-labelledby="pause-title">
+        <header class="pause-header">
+          <span class="pause-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <path d="M9 5v14m6-14v14" />
+            </svg>
+          </span>
+          <h2 id="pause-title" tabindex="-1" autofocus>Пауза</h2>
+        </header>
+
+        <div class="pause-settings">
+          <label class="pause-row">
+            <svg class="pause-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 9h4l5-4v14l-5-4H3zm12.5 0a4 4 0 0 1 0 6m2.8-8.8a8 8 0 0 1 0 11.6" />
+            </svg>
+            <span>Звук</span>
+            <input id="pause-sound" class="pause-input" type="checkbox" role="switch" aria-keyshortcuts="M">
+            <span class="pause-switch" aria-hidden="true"></span>
+          </label>
+
+          <label class="pause-row">
+            <svg class="pause-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="7.5" y="6" width="9" height="12" rx="2" transform="rotate(-12 12 12)" />
+              <path d="m3 9 1 5m16-4 1 5" />
+            </svg>
+            <span>Тряска экрана</span>
+            <input id="pause-shake" class="pause-input" type="checkbox" role="switch">
+            <span class="pause-switch" aria-hidden="true"></span>
+          </label>
+
+          <div class="pause-row pause-time-row">
+            <svg class="pause-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <path d="M12 8v4l3 2" />
+            </svg>
+            <span id="pause-time-label">Время на заказ</span>
+            <div class="pause-options" role="radiogroup" aria-labelledby="pause-time-label" aria-describedby="pause-time-note">
+              <label>
+                <input id="pause-time-normal" class="pause-input" type="radio" name="pause-order-time" value="normal">
+                <span>Обычное</span>
+              </label>
+              <label>
+                <input id="pause-time-extra" class="pause-input" type="radio" name="pause-order-time" value="extra">
+                <span id="pause-time-extra-label"></span>
+              </label>
+            </div>
+            <p id="pause-time-note">Применится с новой партии</p>
+          </div>
+        </div>
+
+        <button id="pause-resume" class="menu-button menu-play pause-resume" type="button" aria-keyshortcuts="Escape">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5a.8.8 0 0 0-1.2.7v12.6a.8.8 0 0 0 1.2.7l10-6.3a.8.8 0 0 0 0-1.4z" />
+          </svg>
+          <span>Продолжить</span>
+          <kbd aria-hidden="true">Esc</kbd>
+        </button>
+      </dialog>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

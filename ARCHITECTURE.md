@@ -1,6 +1,6 @@
 # Архитектура Змейтриса — как есть
 
-Сцена Phaser [`GameScene`](./src/game/game-scene.ts) связывает части игры и ведёт её поток: старт → игра ⇄ пауза → конец → «Ещё раз». Сама партия со всеми правилами — в [`round.ts`](./src/game/round.ts), без Phaser. Остальное разложено по файлам: ввод, панель, эффекты, звук, рисование, экраны, хранилище.
+Главное меню — HTML в [`index.html`](./index.html), логика в [`menu.ts`](./src/menu.ts). После старта из меню [`main.ts`](./src/main.ts) запускает Phaser. Сцена [`GameScene`](./src/game/game-scene.ts) ведёт партию: игра ⇄ пауза → конец → «Ещё раз». Сама партия со всеми правилами — в [`round.ts`](./src/game/round.ts), без Phaser.
 
 ## Схема
 
@@ -8,25 +8,29 @@
 
 ```mermaid
 flowchart TD
+  menu["index.html + menu.ts<br/>главное меню"]
   main["main.ts → config.ts<br/>Phaser"]
 
   subgraph SC["game-scene.ts — поток игры"]
     create["create()<br/>new Round · Hud · ввод"]
     update["update() — каждый кадр"]
-    flow["Старт · пауза · звук · конец · рестарт<br/>handleKey() · pause() · gameOver() · restart()"]
+    flow["Пауза · звук · конец · рестарт<br/>handleKey() · pause() · gameOver() · restart()"]
   end
 
   input["input.ts<br/>клавиши · свайпы · сворачивание"]
   round["round.ts — партия<br/>stage: draw → morph → place<br/>tick() · steer() · drop() · freeze()<br/>clearLines() · addProgress()"]
   logic["logic.ts<br/>настройки баланса · фигуры · формулы"]
   draw["draw.ts<br/>drawRound(): стакан, мастерская,<br/>превращение, контур падения"]
-  hud["hud.ts<br/>панель · надписи мастерской · кнопка II"]
-  effects["effects.ts<br/>вспышки · «+20» · баннеры · вибрация"]
+  hud["hud.ts<br/>панели HTML · надписи мастерской · кнопки"]
+  effects["effects.ts<br/>вспышки · «+20» · вибрация"]
   sound["sound.ts<br/>звук без файлов"]
-  ui["ui.ts<br/>старт · пауза · конец · подсказка"]
+  ui["ui.ts<br/>пауза · конец · подсказка"]
   storage[("storage.ts<br/>рекорд и звук в localStorage")]
 
-  main -- "один раз" --> create
+  menu -- "старт" --> main
+  menu -- "звук вкл/выкл" --> sound
+  menu -. "читает рекорд" .-> storage
+  main -- "запуск сцены" --> create
   main -- "каждый кадр" --> update
   create -- "new Round()" --> round
   input -- "клавиша, свайп,<br/>свернули вкладку" --> flow
@@ -34,7 +38,7 @@ flowchart TD
   flow -- "steer() · drop(), если игра идёт" --> round
   update -- "tick(dt), если не пауза" --> round
   update -- "drawRound()" --> draw
-  update -- "updateWorkshop()" --> hud
+  update -- "updateFrame()" --> hud
   draw -. "читает поля" .-> round
   round -- "события: заказ собран, застыла,<br/>линии, уровень, фаза, очки, конец" --> flow
   flow --> effects
@@ -64,17 +68,19 @@ stateDiagram-v2
 
 ## Где что живёт
 
+Стакан и мастерская с текущим заказом рисуются на холсте Phaser. Статистика, фаза, следующая фигура, примеры поворота и отражения и кнопки — HTML в `index.html`; `game.css` ставит их сбоку или сверху и снизу в зависимости от размера окна. `snake-art.ts` задаёт отрисовку змейки для холста и SVG-демонстрации в меню. `theme.ts` читает общие CSS-токены оформления для элементов на холсте.
+
 | Что | Файл | Где именно |
 |---|---|---|
 | Ввод | `input.ts` → `game-scene.ts` → `round.ts` | `setupInput()` переводит клавиши в намерения (`KeyIntent`), движение пальца — в направления, сворачивание вкладки — в событие. Что с этим делать, решают `handleKey()`, `handleDir()`, `handleTap()` в сцене. Стрелки уходят в `Round.steer()`: в мастерской шагает голова, в стакане двигается или крутится фигура. Кнопка «II» — `hud.ts` |
-| Состояние игры | `round.ts` + `game-scene.ts` | партия — поля `Round`: `stage`, `grid`, `snake`, `rocks`, `orders`, `score`, `lines`, `level`, `phase`, таймеры `drawMsLeft`, `morphMs`, `fallTimer`, `restMs`, флаг `isOver`. Сцена — `isStarted`, `isPaused`, `canRestart`, `bestScore`. Очки, линии, уровень и фазу меняет только `addProgress()` |
+| Состояние игры | `round.ts` + `game-scene.ts` | партия — поля `Round`: `stage`, `grid`, `snake`, `rocks`, `orders`, `score`, `lines`, `level`, `phase`, таймеры `drawMsLeft`, `morphMs`, `fallTimer`, `restMs`, флаг `isOver`. Сцена — `isPaused`, `canRestart`, `bestScore`. Очки, линии, уровень и фазу меняет только `addProgress()` |
 | Результат — конец игры | `round.ts` → `game-scene.ts` | `Round.gameOver()` зовут `tickDrawing()` («Время вышло!») и `finishDrawing()` («Стакан полон!»). Партия сообщает событием `onGameOver`, а `gameOver()` в сцене сохраняет рекорд (`storage.ts`), включает тряску и звук (`effects.ts`) и показывает карточку (`ui.ts`) |
-| Перезапуск | `game-scene.ts` | `restart()` → `scene.restart({ skipIntro: true })` → `create()`: новая партия `new Round()` и сброс флагов сцены |
+| Перезапуск | `game-scene.ts` | `restart()` → `scene.restart()` → `create()`: новая партия `new Round()` и сброс флагов сцены |
 | Сложность, появление, правила | `logic.ts` + `round.ts` | настройки в начале `logic.ts`: скорость падения, время на заказ, мастерская, линии на уровень, очки, длительность превращения, пороги и параметры фаз (в фазе 3 — `workshopRocks`). Формулы — `fallMsForLevel()`, `drawMsForLevel()`, `levelForLines()`, `scoreForLines()`, `phaseForScore()`, `phaseParams()`. Фигуры и их узнавание — `SHAPES`, `shapeOf()`; поворот — `rotateAround()`. Появление фигуры — `pieceAtTop()` в `round.ts` и `spawnLeft()` |
 
 ## Время
 
-- **Игровое время** — всё, что считается в `Round.tick(dt)`: таймер заказа (`drawMsLeft`), превращение (`morphMs`), падение фигуры (`fallTimer`), пауза перед застыванием (`restMs`). Сцена не вызывает `tick()` на паузе, на стартовом экране и после конца игры — поэтому на паузе стоят и таймер, и превращение.
+- **Игровое время** — всё, что считается в `Round.tick(dt)`: таймер заказа (`drawMsLeft`), превращение (`morphMs`), падение фигуры (`fallTimer`), пауза перед застыванием (`restMs`). В главном меню партии ещё нет. Сцена не вызывает `tick()` на паузе и после конца игры.
 - **Время браузера** — только украшения: анимации из `ui.ts` и `effects.ts`, мигание красного верха стакана (`this.time.now` в `drawRound()`), задержка перед карточкой конца игры (`this.time.delayedCall`).
 
 ## Замечания
@@ -83,4 +89,4 @@ stateDiagram-v2
 - Одно поле `snake` на этапах `draw` и `morph` хранит клетки в координатах мастерской, а на этапе `place` — в координатах стакана. `draw.ts` выбирает, как их рисовать, по `stage`.
 - Поля `Round` открыты для чтения: их читают `draw.ts` и `hud.ts`. Менять их должны только методы `Round` — это договорённость, TypeScript её не проверяет.
 - Очки, линии, уровень и фаза меняются только в `addProgress()`. Это окупилось: очки за собранный заказ добавились одним вызовом, а уровень и фаза обновляются сами.
-- Состояние «старт / игра / пауза / конец» по-прежнему хранится флагами: `isStarted` и `isPaused` у сцены, `isOver` у партии.
+- Пауза хранится в `isPaused` у сцены, конец — в `isOver` у партии.

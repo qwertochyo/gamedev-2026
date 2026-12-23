@@ -60,14 +60,21 @@ function setupKeyboard(scene: Phaser.Scene, handlers: InputHandlers): void {
   if (!keyboard) return;
 
   keyboard.addCapture('LEFT,RIGHT,UP,DOWN,SPACE');
-  keyboard.on('keydown', (event: KeyboardEvent) => handlers.onKey(keyIntent(event.code)));
+  keyboard.on('keydown', (event: KeyboardEvent) => {
+    if (event.code === PAUSE_KEY) {
+      // Нажатие, открывшее диалог, не должно тут же отменить его штатным действием Esc.
+      event.preventDefault();
+      if (event.repeat) return;
+    }
+    handlers.onKey(keyIntent(event.code));
+  });
 }
 
 function setupSwipes(scene: Phaser.Scene, handlers: InputHandlers): void {
   let swipeStart: { x: number; y: number } | null = null;
   let swiped = false; // палец уже рисовал — значит, это не тап
 
-  // Координаты пальца в игровых пикселях 540×960 (canvas увеличен камерой)
+  // Координаты пальца в логических пикселях поля (холст увеличен камерой).
   const toWorld = (pointer: Phaser.Input.Pointer): { x: number; y: number } => {
     const point = scene.cameras.main.getWorldPoint(pointer.x, pointer.y);
     return { x: point.x, y: point.y };
@@ -90,7 +97,7 @@ function setupSwipes(scene: Phaser.Scene, handlers: InputHandlers): void {
     if (Math.abs(dx) > Math.abs(dy)) handlers.onSwipe(dx < 0 ? 'left' : 'right');
     else handlers.onSwipe(dy < 0 ? 'up' : 'down');
   });
-  // Кнопки («Играть», «II», «Продолжить») обрабатывают нажатие сами — это не тап по полю
+  // Кнопки поверх холста обрабатывают нажатие сами.
   scene.input.on('pointerup', (_pointer: Phaser.Input.Pointer, overButtons: Phaser.GameObjects.GameObject[]) => {
     if (!swiped && overButtons.length === 0) handlers.onTap();
     swipeStart = null;
